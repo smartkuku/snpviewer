@@ -1,0 +1,1560 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SNP Viewer</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --panel: #ffffff;
+      --line: #d7deea;
+      --text: #1a2a3a;
+      --muted: #5d6d7d;
+      --accent: #1166cc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: linear-gradient(150deg, #eef4ff 0%, #f8fbff 40%, #edf7f3 100%);
+      color: var(--text);
+    }
+    .wrap { padding: 14px; height: 100vh; }
+    .layout { display: grid; grid-template-columns: 340px 1fr; gap: 12px; height: 100%; }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(17, 102, 204, 0.08);
+      overflow: hidden;
+    }
+    .left { display: flex; flex-direction: column; }
+    .section { padding: 12px; border-bottom: 1px solid var(--line); }
+    .section:last-child { border-bottom: none; }
+    .title { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button, select, input[type="file"] {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 10px;
+      background: #fff;
+      color: var(--text);
+      font-size: 13px;
+    }
+    button { cursor: pointer; }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .file-list {
+      max-height: 220px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px;
+      background: #fcfdff;
+    }
+    .file-item { display: flex; align-items: center; gap: 8px; padding: 4px; border-radius: 6px; }
+    .file-item:hover { background: #f2f6ff; }
+    .file-name { font-size: 12px; color: var(--muted); }
+    .markers {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px;
+      background: #fcfdff;
+      height: 220px;
+      overflow: auto;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .marker-row {
+      border: 1px solid #e4e9f3;
+      border-radius: 8px;
+      padding: 6px;
+      margin-bottom: 6px;
+      background: #fff;
+    }
+    .marker-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .marker-title {
+      font-weight: 700;
+      color: #18324f;
+    }
+    .marker-meta {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .marker-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-top: 4px;
+      flex-wrap: wrap;
+    }
+    .mini-btn {
+      padding: 3px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+    }
+    .delta-box {
+      margin-top: 8px;
+      border: 1px dashed #c7d6ef;
+      border-radius: 8px;
+      padding: 6px;
+      font-size: 12px;
+      white-space: pre-wrap;
+    }
+    .right { display: flex; flex-direction: column; }
+    .canvas-wrap { padding: 8px; height: 100%; }
+    #plot {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+    }
+    .status { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .left { max-height: 52vh; overflow: auto; }
+      .canvas-wrap { height: 44vh; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="layout">
+      <div class="panel left">
+        <div class="section">
+          <h3 class="title">文件</h3>
+          <div class="row">
+            <input id="fileInput" type="file" multiple accept=".s1p,.s2p,.s3p,.s4p,.s5p,.s6p,.s7p,.s8p,.s9p,.s10p,.s11p,.s12p,.s13p,.s14p,.s15p,.s16p,.s17p,.s18p,.s19p,.s20p,.s21p,.s22p,.s23p,.s24p,.s25p,.s26p,.s27p,.s28p,.s29p,.s30p,.s31p,.s32p,.snp,.s*p" />
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <button id="clearFiles">清空文件</button>
+            <button id="refresh" class="primary">刷新绘图</button>
+          </div>
+          <div id="fileList" class="file-list" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="section">
+          <h3 class="title">曲线设置</h3>
+          <div class="row">
+            <label>S参数</label>
+            <select id="sParam"></select>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <label>显示</label>
+            <select id="yMode">
+              <option>dB</option>
+              <option>Magnitude</option>
+              <option>Phase</option>
+              <option>Real</option>
+              <option>Imag</option>
+            </select>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <label>视图</label>
+            <select id="viewMode">
+              <option>Cartesian</option>
+              <option>Compare</option>
+              <option>Smith</option>
+              <option>TDR</option>
+            </select>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <label>参考</label>
+            <select id="compareRef"></select>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <button id="zoomIn">Zoom In</button>
+            <button id="zoomOut">Zoom Out</button>
+            <button id="zoomReset">重置缩放</button>
+          </div>
+          <div id="measureInfo" class="delta-box">测量结果会显示在这里</div>
+        </div>
+
+        <div class="section" style="flex:1; min-height:220px;">
+          <h3 class="title">Marker（点击图中曲线添加）</h3>
+          <div class="row" style="margin-bottom:8px;">
+            <button id="clearMarkers">清空Marker</button>
+          </div>
+          <div class="row" style="margin-bottom:8px;">
+            <label>Delta A</label>
+            <select id="deltaA"></select>
+            <label>Delta B</label>
+            <select id="deltaB"></select>
+          </div>
+          <div id="deltaInfo" class="delta-box">请选择两个 Marker 计算 Delta</div>
+          <div id="markers" class="markers"></div>
+        </div>
+      </div>
+
+      <div class="panel right">
+        <div class="canvas-wrap">
+          <canvas id="plot"></canvas>
+          <div id="status" class="status">请先加载一个或多个 SNP 文件</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      datasets: [],
+      lines: [],
+      markers: [],
+      markerCount: 0,
+      markerIdSeed: 0,
+      viewRange: null,
+      lastDataRange: null,
+      padding: { left: 62, right: 16, top: 32, bottom: 50 },
+    };
+
+    const palette = [
+      '#1166cc', '#e85d04', '#2a9d8f', '#c1121f', '#7b2cbf',
+      '#0081a7', '#ef476f', '#6c757d', '#118ab2', '#ff7f11'
+    ];
+
+    const fileInput = document.getElementById('fileInput');
+    const fileList = document.getElementById('fileList');
+    const sParam = document.getElementById('sParam');
+    const yMode = document.getElementById('yMode');
+    const viewModeEl = document.getElementById('viewMode');
+    const compareRefEl = document.getElementById('compareRef');
+    const measureInfoEl = document.getElementById('measureInfo');
+    const statusEl = document.getElementById('status');
+    const markersEl = document.getElementById('markers');
+    const deltaAEl = document.getElementById('deltaA');
+    const deltaBEl = document.getElementById('deltaB');
+    const deltaInfoEl = document.getElementById('deltaInfo');
+    const canvas = document.getElementById('plot');
+    const ctx = canvas.getContext('2d');
+    const interaction = {
+      isPanning: false,
+      isBoxZoom: false,
+      isMarkerDrag: false,
+      moved: false,
+      startPx: 0,
+      startPy: 0,
+      startRange: null,
+      startBounds: null,
+      dragMarkerId: -1,
+      boxX: 0,
+      boxY: 0,
+      boxW: 0,
+      boxH: 0,
+      suppressClickOnce: false,
+    };
+
+    function setStatus(msg) { statusEl.textContent = msg; }
+
+    function updateViewControls() {
+      const view = viewModeEl.value || 'Cartesian';
+      compareRefEl.disabled = view !== 'Compare';
+    }
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.max(400, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(300, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawPlot();
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    function detectPorts(name) {
+      const m = name.toLowerCase().match(/\.s(\d+)p$/);
+      return m ? Number(m[1]) : null;
+    }
+
+    function parseOption(line) {
+      const units = { hz:1, khz:1e3, mhz:1e6, ghz:1e9 };
+      const tokens = line.slice(1).trim().split(/\s+/);
+      let freqUnit = 'ghz', format = 'ma', ptype = 's', r = 50;
+      for (let i = 0; i < tokens.length; i++) {
+        const t = tokens[i].toLowerCase();
+        if (units[t]) freqUnit = t;
+        else if (['ri','ma','db'].includes(t)) format = t;
+        else if (['s','y','z','h','g'].includes(t)) ptype = t;
+        else if (t === 'r' && i + 1 < tokens.length) {
+          r = Number(tokens[i + 1]);
+          i++;
+        }
+      }
+      return { freqUnit, format, ptype, r };
+    }
+
+    function toComplex(a, b, format) {
+      if (format === 'ri') return { re: a, im: b };
+      const ang = b * Math.PI / 180;
+      const mag = format === 'db' ? Math.pow(10, a / 20) : a;
+      return { re: mag * Math.cos(ang), im: mag * Math.sin(ang) };
+    }
+
+    function parseSnpText(text, fileName) {
+      const unitScale = { hz:1, khz:1e3, mhz:1e6, ghz:1e9 };
+      const lines = text.split(/\r?\n/);
+      let option = null;
+      const nums = [];
+
+      for (let raw of lines) {
+        let line = raw.trim();
+        if (!line || line.startsWith('!')) continue;
+        if (line.startsWith('#')) { option = line; continue; }
+        const ex = line.indexOf('!');
+        if (ex >= 0) line = line.slice(0, ex).trim();
+        if (!line) continue;
+        for (const t of line.split(/\s+/)) {
+          const v = Number(t);
+          if (!Number.isFinite(v)) throw new Error(`非数字项: ${t}`);
+          nums.push(v);
+        }
+      }
+
+      const opt = option ? parseOption(option) : { freqUnit:'ghz', format:'ma', ptype:'s', r:50 };
+      let nPorts = detectPorts(fileName);
+      if (!nPorts) {
+        for (let n = 1; n <= 32; n++) {
+          const rowLen = 1 + 2 * n * n;
+          if (nums.length % rowLen === 0) { nPorts = n; break; }
+        }
+      }
+      if (!nPorts) throw new Error('无法推断端口数，请使用标准 .sNp 文件名');
+
+      const rowLen = 1 + 2 * nPorts * nPorts;
+      if (nums.length % rowLen !== 0) throw new Error('数据列数量与端口数不匹配');
+
+      const points = nums.length / rowLen;
+      const freqs = [];
+      const sparams = {};
+      for (let j = 1; j <= nPorts; j++) {
+        for (let i = 1; i <= nPorts; i++) {
+          sparams[`S${i}${j}`] = [];
+        }
+      }
+
+      let idx = 0;
+      for (let p = 0; p < points; p++) {
+        freqs.push(nums[idx++] * unitScale[opt.freqUnit]);
+        for (let col = 1; col <= nPorts; col++) {
+          for (let row = 1; row <= nPorts; row++) {
+            const c = toComplex(nums[idx], nums[idx + 1], opt.format);
+            idx += 2;
+            sparams[`S${row}${col}`].push(c);
+          }
+        }
+      }
+
+      return { fileName, nPorts, option: opt, freqs, sparams };
+    }
+
+    function valueOf(c, mode) {
+      if (mode === 'dB') {
+        const mag = Math.hypot(c.re, c.im);
+        return mag > 0 ? 20 * Math.log10(mag) : -300;
+      }
+      if (mode === 'Magnitude') return Math.hypot(c.re, c.im);
+      if (mode === 'Phase') return Math.atan2(c.im, c.re) * 180 / Math.PI;
+      if (mode === 'Real') return c.re;
+      if (mode === 'Imag') return c.im;
+      return 0;
+    }
+
+    function buildSParamOptions() {
+      let maxPorts = 1;
+      for (const d of state.datasets) maxPorts = Math.max(maxPorts, d.nPorts);
+      const opts = [];
+      for (let j = 1; j <= maxPorts; j++) {
+        for (let i = 1; i <= maxPorts; i++) opts.push(`S${i}${j}`);
+      }
+      sParam.innerHTML = opts.map(v => `<option>${v}</option>`).join('');
+      if (!opts.includes(sParam.value)) sParam.value = opts[0] || 'S11';
+    }
+
+    function renderFileList() {
+      fileList.innerHTML = '';
+      state.datasets.forEach((d, i) => {
+        const row = document.createElement('label');
+        row.className = 'file-item';
+        row.innerHTML = `
+          <input type="checkbox" data-idx="${i}" ${d.visible !== false ? 'checked' : ''} />
+          <span>${d.fileName}</span>
+          <span class="file-name">${d.nPorts}端口 / ${d.freqs.length}点</span>
+        `;
+        fileList.appendChild(row);
+      });
+      fileList.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+          const idx = Number(e.target.dataset.idx);
+          state.datasets[idx].visible = e.target.checked;
+          drawPlot();
+        });
+      });
+    }
+
+    function getVisibleDatasets() {
+      return state.datasets.filter(d => d.visible !== false);
+    }
+
+    function parseRefIndex() {
+      const v = Number(compareRefEl.value);
+      if (Number.isFinite(v) && v >= 0 && v < state.datasets.length) return v;
+      return -1;
+    }
+
+    function buildCompareRefOptions() {
+      const keep = compareRefEl.value;
+      const opts = ['<option value="-1">首条可见曲线</option>'];
+      state.datasets.forEach((d, i) => {
+        opts.push(`<option value="${i}">${d.fileName}</option>`);
+      });
+      compareRefEl.innerHTML = opts.join('');
+      if (opts.some(v => v.includes(`value="${keep}"`))) compareRefEl.value = keep;
+    }
+
+    function makeLine(name, color, x, y, complexArr, meta) {
+      return { name, color, x, y, complexArr, meta };
+    }
+
+    function dftInverse(re, im) {
+      const n = re.length;
+      const outRe = new Array(n).fill(0);
+      const outIm = new Array(n).fill(0);
+      for (let t = 0; t < n; t++) {
+        let sr = 0;
+        let si = 0;
+        for (let k = 0; k < n; k++) {
+          const ang = (2 * Math.PI * k * t) / n;
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
+          sr += re[k] * ca - im[k] * sa;
+          si += re[k] * sa + im[k] * ca;
+        }
+        outRe[t] = sr / n;
+        outIm[t] = si / n;
+      }
+      return { re: outRe, im: outIm };
+    }
+
+    function buildTdrSeries(freqsHz, arr) {
+      if (!arr || arr.length < 8 || freqsHz.length !== arr.length) return null;
+      const n = Math.min(arr.length, 256);
+      const re = new Array(n).fill(0);
+      const im = new Array(n).fill(0);
+      const freqs = freqsHz.slice(0, n);
+      for (let i = 0; i < n; i++) {
+        re[i] = arr[i].re;
+        im[i] = arr[i].im;
+      }
+      const d = [];
+      for (let i = 1; i < freqs.length; i++) d.push(freqs[i] - freqs[i - 1]);
+      const df = d.length ? d.reduce((a, b) => a + b, 0) / d.length : 1e6;
+      const timeStep = 1 / (Math.max(df, 1) * n);
+      const td = dftInverse(re, im);
+      const x = [];
+      const c = [];
+      const nShow = Math.floor(n / 2);
+      for (let i = 0; i < nShow; i++) {
+        x.push(i * timeStep * 1e9);
+        c.push({ re: td.re[i], im: td.im[i] });
+      }
+      return { x, c };
+    }
+
+    function buildPlotLines() {
+      const sp = sParam.value || 'S11';
+      const mode = yMode.value || 'dB';
+      const view = viewModeEl.value || 'Cartesian';
+      const visible = getVisibleDatasets();
+      const lines = [];
+      let colorIdx = 0;
+
+      if (view === 'Cartesian') {
+        for (const d of visible) {
+          const arr = d.sparams[sp];
+          if (!arr) continue;
+          const x = d.freqs.map(v => v / 1e9);
+          const y = arr.map(c => valueOf(c, mode));
+          lines.push(makeLine(`${d.fileName}:${sp}`, palette[colorIdx % palette.length], x, y, arr, { dataset: d, domain: 'freq' }));
+          colorIdx++;
+        }
+        return lines;
+      }
+
+      if (view === 'Compare') {
+        if (!visible.length) return lines;
+        const refIdxRaw = parseRefIndex();
+        const refDataset = refIdxRaw >= 0 ? state.datasets[refIdxRaw] : visible[0];
+        if (!refDataset) return lines;
+        const refArr = refDataset.sparams[sp];
+        if (!refArr) return lines;
+        const refX = refDataset.freqs.map(v => v / 1e9);
+        const refY = refArr.map(c => valueOf(c, mode));
+
+        for (const d of visible) {
+          if (d === refDataset) continue;
+          const arr = d.sparams[sp];
+          if (!arr) continue;
+          const x = d.freqs.map(v => v / 1e9);
+          const y = arr.map((c, i) => {
+            const xi = x[i];
+            const rj = nearestIndexByX(refX, xi);
+            return valueOf(c, mode) - refY[rj];
+          });
+          lines.push(makeLine(`${d.fileName} - ${refDataset.fileName}`, palette[colorIdx % palette.length], x, y, null, { dataset: d, domain: 'freq' }));
+          colorIdx++;
+        }
+        return lines;
+      }
+
+      if (view === 'Smith') {
+        for (const d of visible) {
+          const arr = d.sparams[sp];
+          if (!arr) continue;
+          const x = arr.map(c => c.re);
+          const y = arr.map(c => c.im);
+          lines.push(makeLine(`${d.fileName}:${sp}`, palette[colorIdx % palette.length], x, y, arr, { dataset: d, domain: 'smith' }));
+          colorIdx++;
+        }
+        return lines;
+      }
+
+      if (view === 'TDR') {
+        for (const d of visible) {
+          const arr = d.sparams[sp];
+          if (!arr) continue;
+          const tdr = buildTdrSeries(d.freqs, arr);
+          if (!tdr) continue;
+          const y = tdr.c.map(c => valueOf(c, mode));
+          lines.push(makeLine(`${d.fileName}:${sp}`, palette[colorIdx % palette.length], tdr.x, y, tdr.c, { dataset: d, domain: 'time' }));
+          colorIdx++;
+        }
+        return lines;
+      }
+
+      return lines;
+    }
+
+    function normalizeRange(range, fallback) {
+      let xMin = range.xMin;
+      let xMax = range.xMax;
+      let yMin = range.yMin;
+      let yMax = range.yMax;
+
+      if (!Number.isFinite(xMin) || !Number.isFinite(xMax) || xMin === xMax) {
+        xMin = fallback.xMin;
+        xMax = fallback.xMax;
+      }
+      if (!Number.isFinite(yMin) || !Number.isFinite(yMax) || yMin === yMax) {
+        yMin = fallback.yMin;
+        yMax = fallback.yMax;
+      }
+      return { xMin, xMax, yMin, yMax };
+    }
+
+    function clampRange(range, dataRange) {
+      const r = normalizeRange(range, dataRange);
+      let { xMin, xMax, yMin, yMax } = r;
+
+      if (xMin < dataRange.xMin) {
+        const w = xMax - xMin;
+        xMin = dataRange.xMin;
+        xMax = xMin + w;
+      }
+      if (xMax > dataRange.xMax) {
+        const w = xMax - xMin;
+        xMax = dataRange.xMax;
+        xMin = xMax - w;
+      }
+      if (xMin < dataRange.xMin) xMin = dataRange.xMin;
+      if (xMax > dataRange.xMax) xMax = dataRange.xMax;
+      if (xMin === xMax) {
+        xMin = dataRange.xMin;
+        xMax = dataRange.xMax;
+      }
+
+      if (yMin < dataRange.yMin) {
+        const h = yMax - yMin;
+        yMin = dataRange.yMin;
+        yMax = yMin + h;
+      }
+      if (yMax > dataRange.yMax) {
+        const h = yMax - yMin;
+        yMax = dataRange.yMax;
+        yMin = yMax - h;
+      }
+      if (yMin < dataRange.yMin) yMin = dataRange.yMin;
+      if (yMax > dataRange.yMax) yMax = dataRange.yMax;
+      if (yMin === yMax) {
+        yMin = dataRange.yMin;
+        yMax = dataRange.yMax;
+      }
+
+      return { xMin, xMax, yMin, yMax };
+    }
+
+    function applyZoom(factor) {
+      if (!state.lastDataRange) return;
+      const base = state.viewRange ? { ...state.viewRange } : { ...state.lastDataRange };
+
+      const cx = (base.xMin + base.xMax) / 2;
+      const cy = (base.yMin + base.yMax) / 2;
+      const halfW = ((base.xMax - base.xMin) * factor) / 2;
+      const halfH = ((base.yMax - base.yMin) * factor) / 2;
+
+      const next = {
+        xMin: cx - halfW,
+        xMax: cx + halfW,
+        yMin: cy - halfH,
+        yMax: cy + halfH,
+      };
+      state.viewRange = clampRange(next, state.lastDataRange);
+      drawPlot();
+    }
+
+    function applyZoomAt(factor, centerX, centerY) {
+      if (!state.lastDataRange) return;
+      const base = state.viewRange ? { ...state.viewRange } : { ...state.lastDataRange };
+      const cx = Number.isFinite(centerX) ? centerX : (base.xMin + base.xMax) / 2;
+      const cy = Number.isFinite(centerY) ? centerY : (base.yMin + base.yMax) / 2;
+      const halfW = ((base.xMax - base.xMin) * factor) / 2;
+      const halfH = ((base.yMax - base.yMin) * factor) / 2;
+      const next = {
+        xMin: cx - halfW,
+        xMax: cx + halfW,
+        yMin: cy - halfH,
+        yMax: cy + halfH,
+      };
+      state.viewRange = clampRange(next, state.lastDataRange);
+      drawPlot();
+    }
+
+    function drawAxes(xMin, xMax, yMin, yMax) {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const { left, right, top, bottom } = state.padding;
+      const pw = w - left - right;
+      const ph = h - top - bottom;
+      const view = viewModeEl.value || 'Cartesian';
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      let plotLeft = left;
+      let plotTop = top;
+      let plotW = pw;
+      let plotH = ph;
+      if (view === 'Smith') {
+        const size = Math.min(pw, ph);
+        plotLeft = left + (pw - size) / 2;
+        plotTop = top + (ph - size) / 2;
+        plotW = size;
+        plotH = size;
+      }
+
+      ctx.strokeStyle = '#d7deea';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(plotLeft, plotTop, plotW, plotH);
+
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#5d6d7d';
+
+      if (view !== 'Smith') {
+        const xTicks = 7;
+        const yTicks = 6;
+
+        for (let i = 0; i <= xTicks; i++) {
+          const t = i / xTicks;
+          const x = plotLeft + t * plotW;
+          const v = xMin + t * (xMax - xMin);
+          ctx.strokeStyle = '#edf2fa';
+          ctx.beginPath(); ctx.moveTo(x, plotTop); ctx.lineTo(x, plotTop + plotH); ctx.stroke();
+          ctx.fillStyle = '#5d6d7d';
+          ctx.fillText(v.toFixed(3), x - 16, plotTop + plotH + 18);
+        }
+
+        for (let i = 0; i <= yTicks; i++) {
+          const t = i / yTicks;
+          const y = plotTop + (1 - t) * plotH;
+          const v = yMin + t * (yMax - yMin);
+          ctx.strokeStyle = '#edf2fa';
+          ctx.beginPath(); ctx.moveTo(plotLeft, y); ctx.lineTo(plotLeft + plotW, y); ctx.stroke();
+          ctx.fillStyle = '#5d6d7d';
+          ctx.fillText(v.toFixed(2), 8, y + 4);
+        }
+      }
+
+      const xLabel =
+        view === 'TDR' ? '时间 (ns)' :
+        view === 'Smith' ? 'Re(Γ)' :
+        '频率 (GHz)';
+      const yLabel =
+        view === 'Smith' ? 'Im(Γ)' :
+        (yMode.value === 'dB' ? 'dB' : yMode.value);
+      ctx.fillStyle = '#1a2a3a';
+      ctx.font = '13px sans-serif';
+      ctx.fillText(xLabel, plotLeft + plotW / 2 - 30, h - 12);
+      ctx.save();
+      ctx.translate(18, plotTop + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(yLabel, -30, 0);
+      ctx.restore();
+
+      return {
+        xToPx: x => plotLeft + ((x - xMin) / (xMax - xMin || 1)) * plotW,
+        yToPx: y => plotTop + (1 - (y - yMin) / (yMax - yMin || 1)) * plotH,
+        pxToX: px => xMin + ((px - plotLeft) / (plotW || 1)) * (xMax - xMin || 1),
+        pxToY: py => yMin + (1 - (py - plotTop) / (plotH || 1)) * (yMax - yMin || 1),
+        bounds: { left: plotLeft, top: plotTop, right: plotLeft + plotW, bottom: plotTop + plotH },
+      };
+    }
+
+    function drawLegend(lines, w) {
+      ctx.font = '12px sans-serif';
+      let x = 76;
+      const y = 18;
+      lines.forEach(line => {
+        ctx.fillStyle = line.color;
+        ctx.fillRect(x, y - 9, 10, 10);
+        ctx.fillStyle = '#1a2a3a';
+        const label = line.name.length > 32 ? line.name.slice(0, 29) + '...' : line.name;
+        ctx.fillText(label, x + 14, y);
+        x += Math.min(300, 18 + ctx.measureText(label).width);
+        if (x > w - 240) x = 76;
+      });
+    }
+
+    function drawSmithGrid(map) {
+      const cx = map.xToPx(0);
+      const cy = map.yToPx(0);
+      const r = Math.abs(map.xToPx(1) - cx);
+      ctx.save();
+      ctx.strokeStyle = '#d0dceb';
+      ctx.lineWidth = 1;
+
+      // Unit circle
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Real axis
+      ctx.beginPath();
+      ctx.moveTo(cx - r, cy);
+      ctx.lineTo(cx + r, cy);
+      ctx.stroke();
+
+      const rList = [0, 0.2, 0.5, 1, 2, 5];
+      const xList = [0.2, 0.5, 1, 2, 5];
+
+      // Constant resistance circles
+      for (const rv of rList) {
+        const gcx = map.xToPx(rv / (1 + rv));
+        const gcy = map.yToPx(0);
+        const gr = Math.abs(map.xToPx(1 / (1 + rv)) - map.xToPx(0));
+        ctx.beginPath();
+        ctx.arc(gcx, gcy, gr, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Constant reactance circles (clipped to unit circle)
+      for (const xv of xList) {
+        for (const sign of [1, -1]) {
+          const x = xv * sign;
+          const gcx = map.xToPx(1);
+          const gcy = map.yToPx(1 / x);
+          const gr = Math.abs(map.yToPx(1 / x) - map.yToPx(0));
+          ctx.beginPath();
+          ctx.arc(gcx, gcy, gr, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // Mask outside unit circle to keep true Smith boundary
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+
+      ctx.strokeStyle = '#8ca8cf';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function refreshMeasureInfo(lines) {
+      const view = viewModeEl.value || 'Cartesian';
+      if (!lines.length) {
+        measureInfoEl.textContent = '测量结果会显示在这里';
+        return;
+      }
+      if (view === 'Smith') {
+        measureInfoEl.textContent = 'Smith 视图: 可观察阻抗轨迹；自动峰值/带宽测量不适用。';
+        return;
+      }
+      const top = lines.slice(0, 3);
+      const rows = [];
+      for (const line of top) {
+        const y = line.y;
+        if (!y.length) continue;
+        let iMax = 0;
+        let iMin = 0;
+        for (let i = 1; i < y.length; i++) {
+          if (y[i] > y[iMax]) iMax = i;
+          if (y[i] < y[iMin]) iMin = i;
+        }
+        const peak = y[iMax];
+        const valley = y[iMin];
+        let bwText = 'N/A';
+        if (yMode.value === 'dB') {
+          const th = peak - 3;
+          const idx = y.map((v, i) => ({ v, i })).filter(v => v.v >= th).map(v => v.i);
+          if (idx.length >= 2) {
+            const bw = Math.abs(line.x[idx[idx.length - 1]] - line.x[idx[0]]);
+            bwText = (view === 'TDR' ? `${bw.toFixed(6)} ns` : `${bw.toFixed(6)} GHz`);
+          }
+        }
+        let swrText = 'N/A';
+        if (line.complexArr && view === 'Cartesian') {
+          let swrMin = Infinity;
+          for (const c of line.complexArr) {
+            const g = Math.hypot(c.re, c.im);
+            const swr = g >= 1 ? Infinity : (1 + g) / Math.max(1e-12, 1 - g);
+            if (swr < swrMin) swrMin = swr;
+          }
+          swrText = Number.isFinite(swrMin) ? swrMin.toFixed(3) : 'INF';
+        }
+        rows.push(
+          `${line.name}\nPeak=${peak.toFixed(3)} @ ${line.x[iMax].toFixed(6)} | ` +
+          `Valley=${valley.toFixed(3)} @ ${line.x[iMin].toFixed(6)} | -3dB带宽=${bwText} | SWRmin=${swrText}`
+        );
+      }
+      measureInfoEl.textContent = rows.join('\n\n');
+    }
+
+    function drawPlot() {
+      const lines = buildPlotLines();
+      state.lines = [];
+
+      if (lines.length === 0) {
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#5d6d7d';
+        ctx.font = '15px sans-serif';
+        ctx.fillText('没有可绘制曲线，请添加文件或勾选文件', 40, 50);
+        refreshMeasureInfo([]);
+        setStatus('当前无曲线');
+        return;
+      }
+
+      const view = viewModeEl.value || 'Cartesian';
+      let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+      for (const line of lines) {
+        xMin = Math.min(xMin, line.x[0]);
+        xMax = Math.max(xMax, line.x[line.x.length - 1]);
+        for (const y of line.y) {
+          if (!Number.isFinite(y)) continue;
+          yMin = Math.min(yMin, y);
+          yMax = Math.max(yMax, y);
+        }
+      }
+      if (!Number.isFinite(yMin) || !Number.isFinite(yMax) || yMin === yMax) {
+        yMin = (yMin || 0) - 1;
+        yMax = (yMax || 0) + 1;
+      }
+
+      if (!Number.isFinite(xMin) || !Number.isFinite(xMax) || xMin === xMax) {
+        xMin = (xMin || 0) - 1;
+        xMax = (xMax || 0) + 1;
+      }
+
+      if (view === 'Smith') {
+        xMin = -1.05;
+        xMax = 1.05;
+        yMin = -1.05;
+        yMax = 1.05;
+      }
+
+      const xPad = view === 'Smith' ? 0 : (xMax - xMin) * 0.02;
+      const yPad = view === 'Smith' ? 0 : (yMax - yMin) * 0.08;
+      const dataRange = {
+        xMin: xMin - xPad,
+        xMax: xMax + xPad,
+        yMin: yMin - yPad,
+        yMax: yMax + yPad,
+      };
+      state.lastDataRange = dataRange;
+      if (!state.viewRange) {
+        state.viewRange = { ...dataRange };
+      } else {
+        state.viewRange = clampRange(state.viewRange, dataRange);
+      }
+
+      const map = drawAxes(state.viewRange.xMin, state.viewRange.xMax, state.viewRange.yMin, state.viewRange.yMax);
+      const w = canvas.clientWidth;
+
+      if (view === 'Smith') drawSmithGrid(map);
+
+      for (const line of lines) {
+        ctx.strokeStyle = line.color;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        let first = true;
+        for (let i = 0; i < line.x.length; i++) {
+          const x = map.xToPx(line.x[i]);
+          const y = map.yToPx(line.y[i]);
+          if (first) { ctx.moveTo(x, y); first = false; }
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        state.lines.push({ ...line, map });
+      }
+
+      drawLegend(lines, w);
+      drawMarkers();
+      drawInteractionOverlay();
+      refreshDeltaInfo();
+      refreshMeasureInfo(lines);
+      setStatus(`已绘制 ${lines.length} 条曲线，点击图中曲线添加 Marker`);
+    }
+
+    function nearestIndexByX(xArr, xVal) {
+      let nearest = 0;
+      let best = Infinity;
+      for (let i = 0; i < xArr.length; i++) {
+        const d = Math.abs(xArr[i] - xVal);
+        if (d < best) {
+          best = d;
+          nearest = i;
+        }
+      }
+      return nearest;
+    }
+
+    function currentDomain() {
+      const view = viewModeEl.value || 'Cartesian';
+      if (view === 'Smith') return 'smith';
+      if (view === 'TDR') return 'time';
+      return 'freq';
+    }
+
+    function nearestIndexByMarker(line, marker) {
+      const domain = line.meta && line.meta.domain ? line.meta.domain : 'freq';
+      if (domain === 'smith') {
+        let nearest = 0;
+        let best = Infinity;
+        for (let i = 0; i < line.x.length; i++) {
+          const dx = line.x[i] - marker.x;
+          const dy = line.y[i] - marker.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < best) {
+            best = d2;
+            nearest = i;
+          }
+        }
+        return nearest;
+      }
+      return nearestIndexByX(line.x, marker.x);
+    }
+
+    function markerProjection(m) {
+      if (!state.lines.length) return null;
+      const markerDomain = m.domain || 'freq';
+      let target = null;
+
+      if (m.lockedLine) {
+        target = state.lines.find(v => v.name === m.line && (v.meta?.domain || 'freq') === markerDomain) || null;
+      } else {
+        let best = Infinity;
+        for (const line of state.lines) {
+          const lineDomain = line.meta?.domain || 'freq';
+          if (lineDomain !== markerDomain) continue;
+          const i = nearestIndexByMarker(line, m);
+          const d = markerDomain === 'smith'
+            ? ((line.x[i] - m.x) ** 2 + (line.y[i] - m.y) ** 2)
+            : Math.abs(line.x[i] - m.x);
+          if (d < best) {
+            best = d;
+            target = line;
+          }
+        }
+      }
+      if (!target) return null;
+
+      const i = nearestIndexByMarker(target, m);
+      const x = target.x[i];
+      const y = target.y[i];
+      const px = target.map.xToPx(x);
+      const py = target.map.yToPx(y);
+      return {
+        line: target.name,
+        x,
+        y,
+        px,
+        py,
+        color: m.lockedLine ? m.color : target.color,
+        visible: inPlotBounds(px, py, target.map.bounds),
+      };
+    }
+
+    function drawMarkers() {
+      for (const m of state.markers) {
+        const p = markerProjection(m);
+        if (!p || !p.visible) continue;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.px, p.py, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#111';
+        ctx.font = '12px sans-serif';
+        const domain = m.domain || 'freq';
+        let txt = '';
+        if (domain === 'smith') {
+          txt = `${m.name} (${p.x.toFixed(3)}, ${p.y.toFixed(3)})`;
+        } else if (domain === 'time') {
+          txt = `${m.name} t=${p.x.toFixed(3)}ns y=${p.y.toFixed(3)}`;
+        } else {
+          txt = `${m.name} f=${p.x.toFixed(3)}GHz y=${p.y.toFixed(3)}`;
+        }
+        ctx.fillText(txt, p.px + 6, p.py - 6);
+      }
+    }
+
+    function drawInteractionOverlay() {
+      if (!interaction.isBoxZoom) return;
+      if (Math.abs(interaction.boxW) < 2 || Math.abs(interaction.boxH) < 2) return;
+      ctx.save();
+      ctx.fillStyle = 'rgba(17, 102, 204, 0.10)';
+      ctx.strokeStyle = 'rgba(17, 102, 204, 0.85)';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(interaction.boxX, interaction.boxY, interaction.boxW, interaction.boxH);
+      ctx.strokeRect(interaction.boxX, interaction.boxY, interaction.boxW, interaction.boxH);
+      ctx.restore();
+    }
+
+    function refreshDeltaInfo() {
+      const ida = Number(deltaAEl.value);
+      const idb = Number(deltaBEl.value);
+      const ma = state.markers.find(v => v.id === ida);
+      const mb = state.markers.find(v => v.id === idb);
+      if (!ma || !mb || ma.id === mb.id) {
+        deltaInfoEl.textContent = '请选择两个不同的 Marker 计算 Delta';
+        return;
+      }
+      const pa = markerProjection(ma);
+      const pb = markerProjection(mb);
+      if (!pa || !pb) {
+        deltaInfoEl.textContent = '所选 Marker 在当前视图不可用';
+        return;
+      }
+      const df = pb.x - pa.x;
+      const dy = pb.y - pa.y;
+      deltaInfoEl.textContent =
+        `Δf = ${df.toFixed(6)} GHz | Δy = ${dy.toFixed(6)} (${yMode.value === 'dB' ? 'dB' : yMode.value})`;
+    }
+
+    function refreshMarkerPanel() {
+      const prevA = deltaAEl.value;
+      const prevB = deltaBEl.value;
+      const options = ['<option value="">--</option>']
+        .concat(state.markers.map(m => `<option value="${m.id}">${m.name}</option>`));
+      deltaAEl.innerHTML = options.join('');
+      deltaBEl.innerHTML = options.join('');
+      if (state.markers.some(m => String(m.id) === prevA)) deltaAEl.value = prevA;
+      if (state.markers.some(m => String(m.id) === prevB)) deltaBEl.value = prevB;
+
+      markersEl.innerHTML = '';
+      for (const m of state.markers) {
+        const p = markerProjection(m);
+        const row = document.createElement('div');
+        row.className = 'marker-row';
+        row.innerHTML = `
+          <div class="marker-head">
+            <span class="marker-title">${m.name}</span>
+            <span class="marker-meta">${m.lockedLine ? '锁定曲线' : '自动跟随最近曲线'}</span>
+          </div>
+          <div class="marker-meta">曲线: ${(p ? p.line : m.line)}</div>
+          <div class="marker-meta">f=${m.x.toFixed(6)} GHz, y=${(p ? p.y : m.y).toFixed(6)}</div>
+          <div class="marker-actions">
+            <button class="mini-btn" data-act="rename" data-id="${m.id}">重命名</button>
+            <button class="mini-btn" data-act="delete" data-id="${m.id}">删除</button>
+            <label><input type="checkbox" data-act="lock" data-id="${m.id}" ${m.lockedLine ? 'checked' : ''} />锁定</label>
+          </div>
+        `;
+        markersEl.appendChild(row);
+      }
+      refreshDeltaInfo();
+    }
+
+    function inPlotBounds(px, py, bounds) {
+      return px >= bounds.left && px <= bounds.right && py >= bounds.top && py <= bounds.bottom;
+    }
+
+    function nearestPointOnLineByCursor(line, px, py) {
+      const domain = line.meta && line.meta.domain ? line.meta.domain : 'freq';
+      if (domain === 'smith') {
+        let bestIdx = 0;
+        let bestD2 = Infinity;
+        let bestTx = 0;
+        let bestTy = 0;
+        for (let i = 0; i < line.x.length; i++) {
+          const tx = line.map.xToPx(line.x[i]);
+          const ty = line.map.yToPx(line.y[i]);
+          const d2 = (tx - px) * (tx - px) + (ty - py) * (ty - py);
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestIdx = i;
+            bestTx = tx;
+            bestTy = ty;
+          }
+        }
+        return { idx: bestIdx, tx: bestTx, ty: bestTy, d2: bestD2 };
+      }
+      const xData = line.map.pxToX(px);
+      const idx = nearestIndexByX(line.x, xData);
+      const tx = line.map.xToPx(line.x[idx]);
+      const ty = line.map.yToPx(line.y[idx]);
+      const d2 = (tx - px) * (tx - px) + (ty - py) * (ty - py);
+      return { idx, tx, ty, d2 };
+    }
+
+    function findMarkerHit(px, py, thresholdPx = 8) {
+      let best = null;
+      let bestD2 = thresholdPx * thresholdPx;
+      for (const m of state.markers) {
+        const p = markerProjection(m);
+        if (!p || !p.visible) continue;
+        const d2 = (p.px - px) * (p.px - px) + (p.py - py) * (p.py - py);
+        if (d2 <= bestD2) {
+          bestD2 = d2;
+          best = { marker: m, projection: p };
+        }
+      }
+      return best;
+    }
+
+    function dragMarkerToPointer(marker, px, py) {
+      if (!state.lines.length) return false;
+      const markerDomain = marker.domain || 'freq';
+      let targetLine = null;
+      let targetPoint = null;
+
+      if (marker.lockedLine) {
+        targetLine = state.lines.find(v => v.name === marker.line && (v.meta?.domain || 'freq') === markerDomain)
+          || state.lines.find(v => (v.meta?.domain || 'freq') === markerDomain)
+          || null;
+        if (!targetLine) return false;
+        targetPoint = nearestPointOnLineByCursor(targetLine, px, py);
+      } else {
+        let best = Infinity;
+        for (const line of state.lines) {
+          if ((line.meta?.domain || 'freq') !== markerDomain) continue;
+          const cand = nearestPointOnLineByCursor(line, px, py);
+          if (cand.d2 < best) {
+            best = cand.d2;
+            targetLine = line;
+            targetPoint = cand;
+          }
+        }
+      }
+
+      if (!targetLine || !targetPoint) return false;
+      marker.x = targetLine.x[targetPoint.idx];
+      marker.y = targetLine.y[targetPoint.idx];
+      marker.line = targetLine.name;
+      if (!marker.lockedLine) marker.color = targetLine.color;
+      return true;
+    }
+
+    function pxToDataAtRange(px, py, range, bounds) {
+      const pw = bounds.right - bounds.left;
+      const ph = bounds.bottom - bounds.top;
+      const x = range.xMin + ((px - bounds.left) / (pw || 1)) * (range.xMax - range.xMin || 1);
+      const y = range.yMin + (1 - (py - bounds.top) / (ph || 1)) * (range.yMax - range.yMin || 1);
+      return { x, y };
+    }
+
+    canvas.addEventListener('wheel', (ev) => {
+      if (!state.lines.length) return;
+      const map = state.lines[0].map;
+      const rect = canvas.getBoundingClientRect();
+      const px = ev.clientX - rect.left;
+      const py = ev.clientY - rect.top;
+      if (!inPlotBounds(px, py, map.bounds)) return;
+      ev.preventDefault();
+
+      const scale = ev.deltaY < 0 ? 0.9 : 1.1;
+      const xData = map.pxToX(px);
+      const yData = map.pxToY(py);
+      applyZoomAt(scale, xData, yData);
+    }, { passive: false });
+
+    canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
+
+    canvas.addEventListener('mousedown', (ev) => {
+      if (!state.lines.length) return;
+      const map = state.lines[0].map;
+      const rect = canvas.getBoundingClientRect();
+      const px = ev.clientX - rect.left;
+      const py = ev.clientY - rect.top;
+      if (!inPlotBounds(px, py, map.bounds)) return;
+
+      if (ev.button === 0 && !ev.shiftKey) {
+        const hit = findMarkerHit(px, py);
+        if (hit) {
+          interaction.isMarkerDrag = true;
+          interaction.dragMarkerId = hit.marker.id;
+          interaction.moved = false;
+          interaction.startPx = px;
+          interaction.startPy = py;
+          canvas.style.cursor = 'grabbing';
+          ev.preventDefault();
+          return;
+        }
+      }
+
+      const wantBoxZoom = ev.button === 2 || (ev.button === 0 && ev.shiftKey);
+      if (wantBoxZoom) {
+        interaction.isBoxZoom = true;
+        interaction.moved = false;
+        interaction.startPx = px;
+        interaction.startPy = py;
+        interaction.startBounds = { ...map.bounds };
+        interaction.boxX = px;
+        interaction.boxY = py;
+        interaction.boxW = 0;
+        interaction.boxH = 0;
+        canvas.style.cursor = 'crosshair';
+        ev.preventDefault();
+        return;
+      }
+
+      if (ev.button !== 0) return;
+
+      interaction.isPanning = true;
+      interaction.moved = false;
+      interaction.startPx = px;
+      interaction.startPy = py;
+      interaction.startRange = state.viewRange ? { ...state.viewRange } : { ...state.lastDataRange };
+      interaction.startBounds = { ...map.bounds };
+      canvas.style.cursor = 'grabbing';
+      ev.preventDefault();
+    });
+
+    window.addEventListener('mousemove', (ev) => {
+      if (interaction.isMarkerDrag) {
+        const rect = canvas.getBoundingClientRect();
+        const px = ev.clientX - rect.left;
+        const py = ev.clientY - rect.top;
+        const marker = state.markers.find(v => v.id === interaction.dragMarkerId);
+        if (!marker) return;
+        const ok = dragMarkerToPointer(marker, px, py);
+        if (!ok) return;
+        if (Math.abs(px - interaction.startPx) > 2 || Math.abs(py - interaction.startPy) > 2) {
+          interaction.moved = true;
+        }
+        drawPlot();
+        return;
+      }
+
+      if (interaction.isBoxZoom && interaction.startBounds) {
+        const rect = canvas.getBoundingClientRect();
+        const px = ev.clientX - rect.left;
+        const py = ev.clientY - rect.top;
+        interaction.boxX = interaction.startPx;
+        interaction.boxY = interaction.startPy;
+        interaction.boxW = px - interaction.startPx;
+        interaction.boxH = py - interaction.startPy;
+        if (Math.abs(interaction.boxW) > 2 || Math.abs(interaction.boxH) > 2) {
+          interaction.moved = true;
+        }
+        drawPlot();
+        return;
+      }
+      if (!interaction.isPanning || !interaction.startRange || !interaction.startBounds || !state.lastDataRange) return;
+      const rect = canvas.getBoundingClientRect();
+      const px = ev.clientX - rect.left;
+      const py = ev.clientY - rect.top;
+
+      const p0 = pxToDataAtRange(
+        interaction.startPx,
+        interaction.startPy,
+        interaction.startRange,
+        interaction.startBounds
+      );
+      const p1 = pxToDataAtRange(
+        px,
+        py,
+        interaction.startRange,
+        interaction.startBounds
+      );
+      const dataStartX = p0.x;
+      const dataNowX = p1.x;
+      const dataStartY = p0.y;
+      const dataNowY = p1.y;
+      const shiftX = dataStartX - dataNowX;
+      const shiftY = dataStartY - dataNowY;
+
+      if (Math.abs(px - interaction.startPx) > 2 || Math.abs(py - interaction.startPy) > 2) {
+        interaction.moved = true;
+      }
+
+      const next = {
+        xMin: interaction.startRange.xMin + shiftX,
+        xMax: interaction.startRange.xMax + shiftX,
+        yMin: interaction.startRange.yMin + shiftY,
+        yMax: interaction.startRange.yMax + shiftY,
+      };
+      state.viewRange = clampRange(next, state.lastDataRange);
+      drawPlot();
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (interaction.isMarkerDrag) {
+        interaction.isMarkerDrag = false;
+        interaction.dragMarkerId = -1;
+        canvas.style.cursor = 'default';
+        if (interaction.moved) interaction.suppressClickOnce = true;
+        refreshMarkerPanel();
+        drawPlot();
+        return;
+      }
+
+      if (interaction.isBoxZoom && interaction.startBounds && state.lines.length && state.lastDataRange) {
+        const map = state.lines[0].map;
+        const x1 = interaction.startPx;
+        const y1 = interaction.startPy;
+        const x2 = interaction.startPx + interaction.boxW;
+        const y2 = interaction.startPy + interaction.boxH;
+        if (Math.abs(x2 - x1) > 6 && Math.abs(y2 - y1) > 6) {
+          const left = Math.min(x1, x2);
+          const right = Math.max(x1, x2);
+          const top = Math.min(y1, y2);
+          const bottom = Math.max(y1, y2);
+          const next = {
+            xMin: map.pxToX(left),
+            xMax: map.pxToX(right),
+            yMin: map.pxToY(bottom),
+            yMax: map.pxToY(top),
+          };
+          state.viewRange = clampRange(next, state.lastDataRange);
+          interaction.suppressClickOnce = true;
+        }
+        interaction.isBoxZoom = false;
+        interaction.startBounds = null;
+        interaction.boxW = 0;
+        interaction.boxH = 0;
+        interaction.suppressClickOnce = true;
+        canvas.style.cursor = 'default';
+        drawPlot();
+        return;
+      }
+
+      if (!interaction.isPanning) return;
+      interaction.isPanning = false;
+      interaction.startRange = null;
+      interaction.startBounds = null;
+      canvas.style.cursor = 'default';
+      if (interaction.moved) {
+        interaction.suppressClickOnce = true;
+      }
+    });
+
+    canvas.addEventListener('dblclick', () => {
+      state.viewRange = state.lastDataRange ? { ...state.lastDataRange } : null;
+      drawPlot();
+    });
+
+    canvas.addEventListener('click', (ev) => {
+      if (interaction.suppressClickOnce) {
+        interaction.suppressClickOnce = false;
+        return;
+      }
+      if (state.lines.length === 0) return;
+      const rect = canvas.getBoundingClientRect();
+      const px = ev.clientX - rect.left;
+      const py = ev.clientY - rect.top;
+
+      let best = null;
+      let bestDist = Infinity;
+
+      for (const line of state.lines) {
+        const { map } = line;
+        if (
+          px < map.bounds.left || px > map.bounds.right ||
+          py < map.bounds.top || py > map.bounds.bottom
+        ) continue;
+
+        const xData = map.pxToX(px);
+        const nearest = nearestIndexByX(line.x, xData);
+
+        const tx = map.xToPx(line.x[nearest]);
+        const ty = map.yToPx(line.y[nearest]);
+        const d2 = (tx - px) * (tx - px) + (ty - py) * (ty - py);
+        if (d2 < bestDist) {
+          bestDist = d2;
+          best = { line, idx: nearest, tx, ty };
+        }
+      }
+
+      if (!best) return;
+
+      state.markerCount += 1;
+      state.markerIdSeed += 1;
+      const name = `M${state.markerCount}`;
+      state.markers.push({
+        id: state.markerIdSeed,
+        name,
+        line: best.line.name,
+        x: best.line.x[best.idx],
+        y: best.line.y[best.idx],
+        domain: best.line.meta?.domain || currentDomain(),
+        color: best.line.color,
+        lockedLine: true,
+      });
+      drawPlot();
+      refreshMarkerPanel();
+    });
+
+    document.getElementById('clearMarkers').addEventListener('click', () => {
+      state.markers = [];
+      state.markerCount = 0;
+      state.markerIdSeed = 0;
+      refreshMarkerPanel();
+      drawPlot();
+    });
+
+    markersEl.addEventListener('click', (ev) => {
+      const target = ev.target;
+      if (!target || !target.dataset) return;
+      const act = target.dataset.act;
+      const id = Number(target.dataset.id);
+      if (!act || !id) return;
+      const idx = state.markers.findIndex(m => m.id === id);
+      if (idx < 0) return;
+
+      if (act === 'delete') {
+        state.markers.splice(idx, 1);
+        refreshMarkerPanel();
+        drawPlot();
+        return;
+      }
+      if (act === 'rename') {
+        const cur = state.markers[idx].name;
+        const next = window.prompt('输入新的 Marker 名称', cur);
+        if (!next) return;
+        state.markers[idx].name = next.trim() || cur;
+        refreshMarkerPanel();
+        drawPlot();
+      }
+    });
+
+    markersEl.addEventListener('change', (ev) => {
+      const target = ev.target;
+      if (!target || !target.dataset) return;
+      if (target.dataset.act !== 'lock') return;
+      const id = Number(target.dataset.id);
+      const m = state.markers.find(v => v.id === id);
+      if (!m) return;
+      m.lockedLine = Boolean(target.checked);
+      refreshMarkerPanel();
+      drawPlot();
+    });
+
+    deltaAEl.addEventListener('change', refreshDeltaInfo);
+    deltaBEl.addEventListener('change', refreshDeltaInfo);
+
+    document.getElementById('clearFiles').addEventListener('click', () => {
+      state.datasets = [];
+      state.lines = [];
+      state.markers = [];
+      state.markerCount = 0;
+      state.markerIdSeed = 0;
+      state.viewRange = null;
+      state.lastDataRange = null;
+      fileList.innerHTML = '';
+      buildSParamOptions();
+      buildCompareRefOptions();
+      refreshMarkerPanel();
+      drawPlot();
+      setStatus('已清空文件');
+    });
+
+    document.getElementById('refresh').addEventListener('click', drawPlot);
+    document.getElementById('zoomIn').addEventListener('click', () => applyZoom(0.8));
+    document.getElementById('zoomOut').addEventListener('click', () => applyZoom(1.25));
+    document.getElementById('zoomReset').addEventListener('click', () => {
+      state.viewRange = state.lastDataRange ? { ...state.lastDataRange } : null;
+      drawPlot();
+    });
+    sParam.addEventListener('change', () => {
+      state.viewRange = null;
+      refreshMarkerPanel();
+      drawPlot();
+    });
+    yMode.addEventListener('change', () => {
+      state.viewRange = null;
+      refreshMarkerPanel();
+      drawPlot();
+    });
+    viewModeEl.addEventListener('change', () => {
+      state.viewRange = null;
+      updateViewControls();
+      refreshMarkerPanel();
+      drawPlot();
+    });
+    compareRefEl.addEventListener('change', () => {
+      if ((viewModeEl.value || 'Cartesian') !== 'Compare') return;
+      state.viewRange = null;
+      drawPlot();
+    });
+
+    fileInput.addEventListener('change', async (e) => {
+      const files = [...e.target.files];
+      if (!files.length) return;
+
+      let ok = 0;
+      const errors = [];
+      for (const f of files) {
+        try {
+          const txt = await f.text();
+          const data = parseSnpText(txt, f.name);
+          data.visible = true;
+          state.datasets.push(data);
+          ok++;
+        } catch (err) {
+          errors.push(`${f.name}: ${err.message || err}`);
+        }
+      }
+
+      buildSParamOptions();
+      buildCompareRefOptions();
+      renderFileList();
+      state.viewRange = null;
+      drawPlot();
+      setStatus(`已加载 ${ok} 个文件，共 ${state.datasets.length} 个`);
+      if (errors.length) alert('部分文件加载失败:\n' + errors.join('\n'));
+      fileInput.value = '';
+    });
+
+    buildSParamOptions();
+    buildCompareRefOptions();
+    updateViewControls();
+    resizeCanvas();
+    refreshMarkerPanel();
+  </script>
+</body>
+</html>
